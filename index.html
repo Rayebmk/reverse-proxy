@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <link rel="stylesheet" href="style.css">
+    <title>✅ Test Reverse Proxy - Connectivité OK</title>
+    
+</head>
+<body>
+<div class="card" id="app">
+    <div class="status">
+        <span class="status-icon">🟢</span>
+        <span class="status-text">Reverse Proxy actif · Backend accessible</span>
+    </div>
+    <h1>✅ Connectivité validée</h1>
+    <div class="sub">Le reverse proxy Nginx transmet correctement les requêtes.</div>
+
+    <div class="info-grid">
+        <div class="info-row">
+            <span class="info-label">🌐 Client IP (X-Forwarded-For)</span>
+            <span class="info-value" id="client-ip">—</span>
+        </div>
+        <div class="info-row">
+            <span class="info-label">🖥️ Remote Addr (direct)</span>
+            <span class="info-value" id="remote-addr">—</span>
+        </div>
+        <div class="info-row">
+            <span class="info-label">📡 Host / Proxy Host</span>
+            <span class="info-value" id="host">—</span>
+        </div>
+        <div class="info-row">
+            <span class="info-label">🕒 Heure serveur (backend)</span>
+            <span class="info-value" id="server-time">—</span>
+        </div>
+        <div class="info-row">
+            <span class="info-label">🔌 Backend local</span>
+            <span class="info-value" id="backend-status">🔍 Vérification...</span>
+        </div>
+    </div>
+
+    <div style="display: flex; justify-content: center;">
+        <button class="btn-reload" id="refreshBtn">⟳ Rafraîchir les infos</button>
+    </div>
+
+    <div class="footer">
+        🧪 Test technique · Reverse proxy Nginx · La configuration par liens symboliques fonctionne
+    </div>
+</div>
+
+<script>
+    // Fonction pour récupérer l'IP via un service externe (optionnel)
+    async function fetchPublicIP() {
+        try {
+            const res = await fetch('https://api.ipify.org?format=json');
+            const data = await res.json();
+            return data.ip;
+        } catch (e) {
+            return 'non disponible';
+        }
+    }
+
+    // Vérifier la connectivité vers un endpoint (ex: /ping ou le backend lui-même)
+    async function checkBackendConnectivity() {
+        const backendStatusElem = document.getElementById('backend-status');
+        try {
+            // On teste une requête sur le même serveur (page elle-même) 
+            // ou sur une route spécifique, ici on teste simplement la disponibilité du serveur
+            const start = performance.now();
+            const response = await fetch(window.location.href, { method: 'HEAD', cache: 'no-cache' });
+            const end = performance.now();
+            if (response.ok) {
+                backendStatusElem.innerHTML = `✅ Réponse OK (${Math.round(end - start)} ms)`;
+                backendStatusElem.style.color = '#2e7d32';
+            } else {
+                backendStatusElem.innerHTML = `⚠️ Statut HTTP ${response.status}`;
+                backendStatusElem.style.color = '#e67e22';
+            }
+        } catch (err) {
+            backendStatusElem.innerHTML = `❌ Échec de connexion : ${err.message}`;
+            backendStatusElem.style.color = '#c62828';
+        }
+    }
+
+    // Afficher les infos provenant des en-têtes HTTP (transmises par Nginx)
+    function displayHeadersInfo() {
+        // Ces infos sont injectées via JavaScript côté client à partir des en-têtes
+        // On peut aussi utiliser un endpoint spécial, mais pour la démo on utilise
+        // un script qui va chercher les infos si le serveur les expose.
+        // Ici on les simule avec fetch vers /api/headers ou on les récupère par une requête fetch.
+
+        // Récupération via une requête spéciale (si le backend expose /headers)
+        fetch('/headers')
+            .then(res => res.json())
+            .then(data => {
+                document.getElementById('client-ip').innerText = data['x-forwarded-for'] || data['x-real-ip'] || 'non transmis';
+                document.getElementById('remote-addr').innerText = data['remote-addr'] || 'inconnue';
+                document.getElementById('host').innerText = data['host'] || window.location.hostname;
+            })
+            .catch(() => {
+                // Fallback : afficher quelques infos depuis le navigateur
+                document.getElementById('client-ip').innerText = 'non disponible (backend sans endpoint /headers)';
+                document.getElementById('remote-addr').innerText = 'non disponible';
+                document.getElementById('host').innerText = window.location.hostname;
+            });
+    }
+
+    // Mettre à jour l'heure serveur (via un appel AJAX pour l'heure précise)
+    function updateServerTime() {
+        fetch('/api/time')
+            .then(res => res.json())
+            .then(data => {
+                if (data.time) {
+                    document.getElementById('server-time').innerText = data.time;
+                } else {
+                    document.getElementById('server-time').innerText = new Date().toLocaleString();
+                }
+            })
+            .catch(() => {
+                // Fallback heure locale
+                document.getElementById('server-time').innerText = new Date().toLocaleString() + ' (heure locale)';
+            });
+    }
+
+    // Initialisation : on combine tout
+    async function init() {
+        // 1. Afficher l'heure serveur (ou locale par défaut)
+        updateServerTime();
+
+        // 2. Essayer de récupérer les headers via un endpoint dédié
+        displayHeadersInfo();
+
+        // 3. Vérifier la connectivité
+        checkBackendConnectivity();
+
+        // 4. (Optionnel) Afficher l'IP publique
+        const publicIp = await fetchPublicIP();
+        const ipElem = document.getElementById('client-ip');
+        if (ipElem.innerText === '—' || ipElem.innerText === 'non transmis') {
+            ipElem.innerText = publicIp + ' (IP publique)';
+        }
+    }
+
+    // Gestion du bouton de rafraîchissement
+    document.getElementById('refreshBtn').addEventListener('click', () => {
+        init();
+    });
+
+    init();
+</script>
+</body>
+</html>
